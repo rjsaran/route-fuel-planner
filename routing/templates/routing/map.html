@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fuel Planner</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <style>
+      :root {
+        --bg: #0d1117;
+        --panel: #151b23;
+        --panel-border: #262e38;
+        --text: #e6edf3;
+        --muted: #8b98a5;
+        --accent: #3fb1ce;
+        --accent-2: #f2a541;
+        --danger: #f85149;
+        --success: #3fb950;
+        --input-bg: #0d1117;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+      }
+
+      .app {
+        display: flex;
+        height: 100vh;
+        width: 100vw;
+        overflow: hidden;
+      }
+
+      .sidebar {
+        width: 380px;
+        min-width: 380px;
+        background: var(--panel);
+        border-right: 1px solid var(--panel-border);
+        display: flex;
+        flex-direction: column;
+        padding: 24px 20px;
+        overflow-y: auto;
+      }
+
+      .sidebar h1 {
+        font-size: 18px;
+        margin: 0 0 2px;
+        letter-spacing: 0.2px;
+      }
+
+      .sidebar .subtitle {
+        color: var(--muted);
+        font-size: 12.5px;
+        margin: 0 0 20px;
+      }
+
+      label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .field {
+        margin-bottom: 14px;
+      }
+
+      input[type="text"],
+      input[type="number"] {
+        width: 100%;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--panel-border);
+        background: var(--input-bg);
+        color: var(--text);
+        font-size: 14px;
+        outline: none;
+        transition: border-color 0.15s ease;
+      }
+
+      input[type="text"]:focus {
+        border-color: var(--accent);
+      }
+
+      input[readonly] {
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+
+      .row {
+        display: flex;
+        gap: 12px;
+      }
+
+      .row .field {
+        flex: 1;
+      }
+
+      button#plan-btn {
+        width: 100%;
+        padding: 12px;
+        margin-top: 6px;
+        border: none;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #04222b;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+        transition:
+          filter 0.15s ease,
+          transform 0.05s ease;
+      }
+
+      button#plan-btn:hover {
+        filter: brightness(1.08);
+      }
+      button#plan-btn:active {
+        transform: scale(0.99);
+      }
+      button#plan-btn:disabled {
+        background: var(--panel-border);
+        color: var(--muted);
+        cursor: wait;
+      }
+
+      .status {
+        margin-top: 12px;
+        font-size: 13px;
+        display: none;
+      }
+
+      .status.error {
+        display: block;
+        color: var(--danger);
+        background: rgba(248, 81, 73, 0.1);
+        border: 1px solid rgba(248, 81, 73, 0.35);
+        padding: 10px 12px;
+        border-radius: 8px;
+      }
+
+      .status.loading {
+        display: block;
+        color: var(--muted);
+      }
+
+      .summary {
+        display: none;
+        margin-top: 20px;
+        padding-top: 18px;
+        border-top: 1px solid var(--panel-border);
+      }
+
+      .summary.visible {
+        display: block;
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 4px;
+      }
+
+      .stat {
+        background: var(--bg);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+
+      .stat .value {
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .stat .label {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .stops-heading {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin: 18px 0 8px;
+      }
+
+      .legend-note {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin: -4px 0 10px;
+      }
+
+      .legend-dot,
+      .legend-pin {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 2px;
+      }
+
+      .legend-dot {
+        background: #8b98a5;
+      }
+
+      .legend-pin {
+        background: var(--accent-2);
+      }
+
+      .stop-card {
+        background: var(--bg);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        cursor: pointer;
+        transition: border-color 0.15s ease;
+      }
+
+      .stop-card:hover {
+        border-color: var(--accent);
+      }
+
+      .stop-card .stop-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .stop-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--accent-2);
+        color: #2b1a00;
+        font-size: 11px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .stop-card .stop-meta {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+
+      #map {
+        flex: 1;
+        height: 100vh;
+      }
+
+      .leaflet-popup-content-wrapper {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+      }
+
+      .leaflet-popup-tip {
+        background: var(--panel);
+      }
+
+      .popup-title {
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .popup-row {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .marker-pin {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50% 50% 50% 0;
+        transform: rotate(-45deg);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      }
+
+      .marker-pin span {
+        transform: rotate(45deg);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .marker-start {
+        background: var(--success);
+        color: #062b0e;
+      }
+      .marker-end {
+        background: var(--danger);
+        color: #340404;
+      }
+      .marker-stop {
+        background: var(--accent-2);
+        color: #2b1a00;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="sidebar">
+        <h1>Fuel Planner</h1>
+        <p class="subtitle">Cost-optimal fuel stops for a route.</p>
+
+        <form id="plan-form">
+          <div class="field">
+            <label for="start">From</label>
+            <input
+              type="text"
+              id="start"
+              name="start"
+              value="Los Angeles, CA"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="end">To</label>
+            <input
+              type="text"
+              id="end"
+              name="end"
+              value="New York, NY"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="radius">Search radius (mi)</label>
+            <input
+              type="number"
+              id="radius"
+              value="{{ search_radius_miles }}"
+              min="0.5"
+              step="0.5"
+            />
+          </div>
+          <div class="row">
+            <div class="field">
+              <label for="mpg">Mileage (mpg)</label>
+              <input type="number" id="mpg" value="{{ mpg }}" readonly />
+            </div>
+            <div class="field">
+              <label for="range">Vehicle range (mi)</label>
+              <input
+                type="number"
+                id="range"
+                value="{{ vehicle_range_miles }}"
+                readonly
+              />
+            </div>
+          </div>
+
+          <button type="submit" id="plan-btn">Get Fuel Plan</button>
+        </form>
+
+        <div id="status" class="status"></div>
+
+        <div id="summary" class="summary">
+          <div class="summary-grid">
+            <div class="stat">
+              <div class="value" id="s-distance">–</div>
+              <div class="label">Miles driven</div>
+            </div>
+            <div class="stat">
+              <div class="value" id="s-cost">–</div>
+              <div class="label">Total fuel cost</div>
+            </div>
+            <div class="stat">
+              <div class="value" id="s-stops">–</div>
+              <div class="label">Fuel stops</div>
+            </div>
+            <div class="stat">
+              <div class="value" id="s-gallons">–</div>
+              <div class="label">Gallons purchased</div>
+            </div>
+          </div>
+          <div class="stops-heading">Fuel stops</div>
+          <p class="legend-note">
+            <span class="legend-dot"></span> nearby station
+            <span class="legend-pin"></span> selected stop
+          </p>
+          <div id="stop-list"></div>
+        </div>
+      </div>
+
+      <div id="map"></div>
+    </div>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script>
+      const map = L.map("map", { zoomControl: true }).setView(
+        [39.5, -98.35],
+        4,
+      );
+
+      L.tileLayer(
+        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+        {
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: "abcd",
+          maxZoom: 19,
+        },
+      ).addTo(map);
+
+      let routeLayer = null;
+      let markersLayer = L.layerGroup().addTo(map);
+      let nearbyLayer = L.layerGroup().addTo(map);
+
+      function pinIcon(className, label) {
+        return L.divIcon({
+          className: "",
+          html: `<div class="marker-pin ${className}"><span>${label}</span></div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 26],
+          popupAnchor: [0, -26],
+        });
+      }
+
+      function setStatus(message, type) {
+        const el = document.getElementById("status");
+        el.textContent = message || "";
+        el.className = "status" + (type ? " " + type : "");
+      }
+
+      function extractErrorMessage(data) {
+        if (data.detail) return data.detail;
+        const firstKey = Object.keys(data)[0];
+        if (firstKey && Array.isArray(data[firstKey])) return data[firstKey][0];
+        return "Something went wrong. Please try again.";
+      }
+
+      function fmt(n, decimals = 1) {
+        return Number(n).toLocaleString(undefined, {
+          maximumFractionDigits: decimals,
+          minimumFractionDigits: 0,
+        });
+      }
+
+      function renderSummary(summary) {
+        document.getElementById("s-distance").textContent =
+          fmt(summary.route_distance_miles) + " mi";
+        document.getElementById("s-cost").textContent =
+          "$" + fmt(summary.total_fuel_cost, 2);
+        document.getElementById("s-stops").textContent =
+          summary.fuel_stops_count;
+        document.getElementById("s-gallons").textContent =
+          fmt(summary.total_gallons_purchased) + " gal";
+        document.getElementById("summary").classList.add("visible");
+      }
+
+      function renderStopList(stops) {
+        const list = document.getElementById("stop-list");
+        list.innerHTML = "";
+        stops.forEach((stop) => {
+          const card = document.createElement("div");
+          card.className = "stop-card";
+          card.innerHTML = `
+        <div class="stop-top"><span class="stop-badge">${stop.stop_number}</span> ${stop.station.name}</div>
+        <div class="stop-meta">${stop.station.city}, ${stop.station.state} &middot; $${fmt(stop.station.price_per_gallon, 3)}/gal &middot; ${fmt(stop.gallons_purchased)} gal &middot; $${fmt(stop.cost, 2)}</div>
+        <div class="stop-meta">Range in: ${fmt(stop.remaining_range_before_stop)} mi &middot; Range out: ${fmt(stop.remaining_range_after_refuel)} mi</div>
+
+        `;
+          card.addEventListener("click", () => {
+            map.panTo([stop.station.lat, stop.station.lon]);
+            markersLayer.eachLayer((layer) => {
+              if (layer._stopNumber === stop.stop_number) layer.openPopup();
+            });
+          });
+          list.appendChild(card);
+        });
+      }
+
+      function renderNearbyStations(stations) {
+        // Stations are geocoded at city granularity, so several distinct
+        // stations often share the exact same [lat, lon] (e.g. every truck
+        // stop at the same interchange). Plotted as-is, their dots would
+        // stack exactly on top of each other and only the last one drawn
+        // would be visible/clickable - so stations sharing a coordinate are
+        // fanned out in a small circle around it, just enough to separate
+        // them without moving them off the interchange they're actually at.
+        const groups = new Map();
+        stations.forEach((station) => {
+          const key = station.station.lat + "," + station.station.lon;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(station);
+        });
+
+        const jitterRadius = 0.0015; // ~0.1mi - a visible nudge, not a real distance
+        groups.forEach((group) => {
+          const { lat, lon } = group[0].station;
+          group.forEach((station, index) => {
+            const angle = (2 * Math.PI * index) / group.length;
+            const offsetLat =
+              group.length > 1 ? jitterRadius * Math.sin(angle) : 0;
+            const offsetLon =
+              group.length > 1 ? jitterRadius * Math.cos(angle) : 0;
+
+            L.circleMarker([lat + offsetLat, lon + offsetLon], {
+              radius: 4,
+              weight: 1,
+              color: "#5b6472",
+              fillColor: "#8b98a5",
+              fillOpacity: 0.7,
+            })
+              .bindPopup(
+                `
+                <div class="popup-title">${station.station.name}</div>
+                <div class="popup-row">${station.station.address}, ${station.station.city}, ${station.station.state}</div>
+                <div class="popup-row">$${fmt(station.station.price_per_gallon, 3)}/gal</div>
+                <div class="popup-row">${fmt(station.distance_from_start)} mi from start</div>
+              `,
+              )
+              .addTo(nearbyLayer);
+          });
+        });
+      }
+
+      function renderRoute(data) {
+        if (routeLayer) map.removeLayer(routeLayer);
+        markersLayer.clearLayers();
+        nearbyLayer.clearLayers();
+
+        const latlngs = data.route_polyline;
+        routeLayer = L.polyline(latlngs, {
+          color: "#3fb1ce",
+          weight: 4,
+          opacity: 0.85,
+        }).addTo(map);
+
+        const startPoint = latlngs[0];
+        const endPoint = latlngs[latlngs.length - 1];
+
+        L.marker(startPoint, { icon: pinIcon("marker-start", "A") })
+          .bindPopup(
+            `<div class="popup-title">Start</div><div class="popup-row">${data.start}</div>`,
+          )
+          .addTo(markersLayer);
+
+        L.marker(endPoint, { icon: pinIcon("marker-end", "B") })
+          .bindPopup(
+            `<div class="popup-title">Destination</div><div class="popup-row">${data.end}</div>`,
+          )
+          .addTo(markersLayer);
+
+        renderNearbyStations(data.nearby_stations);
+
+        data.fuel_stops.forEach((stop) => {
+          const marker = L.marker([stop.station.lat, stop.station.lon], {
+            icon: pinIcon("marker-stop", stop.stop_number),
+          }).bindPopup(`
+          <div class="popup-title">${stop.station.name}</div>
+          <div class="popup-row">${stop.station.address}, ${stop.station.city}, ${stop.station.state}</div>
+          <div class="popup-row">$${fmt(stop.station.price_per_gallon, 3)}/gal &middot; ${fmt(stop.gallons_purchased)} gal &middot; $${fmt(stop.cost, 2)}</div>
+          <div class="popup-row">Range in: ${fmt(stop.remaining_range_before_stop)} mi &middot; Range out: ${fmt(stop.remaining_range_after_refuel)} mi</div>
+          <div class="popup-row">${fmt(stop.distance_from_start)} mi from start</div>
+        `);
+          marker._stopNumber = stop.stop_number;
+          marker.addTo(markersLayer);
+        });
+
+        map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
+      }
+
+      document
+        .getElementById("plan-form")
+        .addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const start = document.getElementById("start").value.trim();
+          const end = document.getElementById("end").value.trim();
+          const radiusInput = document.getElementById("radius").value;
+          const searchRadiusMiles =
+            radiusInput !== "" ? parseFloat(radiusInput) : null;
+          if (!start || !end) return;
+
+          const btn = document.getElementById("plan-btn");
+          btn.disabled = true;
+          btn.textContent = "Planning…";
+          setStatus("Fetching route and fuel stops…", "loading");
+          document.getElementById("summary").classList.remove("visible");
+
+          try {
+            const response = await fetch("/api/route/", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                start,
+                end,
+                ...(searchRadiusMiles !== null
+                  ? { search_radius_miles: searchRadiusMiles }
+                  : {}),
+              }),
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+              setStatus(extractErrorMessage(data), "error");
+              return;
+            }
+
+            setStatus("", "");
+            renderRoute(data);
+            renderSummary(data.route_summary);
+            renderStopList(data.fuel_stops);
+          } catch (err) {
+            setStatus("Could not reach the API. Please try again.", "error");
+          } finally {
+            btn.disabled = false;
+            btn.textContent = "Get Fuel Plan";
+          }
+        });
+    </script>
+  </body>
+</html>
